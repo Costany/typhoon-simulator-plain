@@ -1,6 +1,6 @@
 // Only this distribution's immutable paths are eligible. Check the live
 // server first so edits on the local development port are visible on reload.
-const cacheName = 'circling-atlas-44';
+const cacheName = 'circling-atlas-45';
 const paths = new Set([
   "preferences.js", "workspace.js", "workspace.css", "agency.js", "desk.js",
   "app.js", "device.js", "touch.css", "instruments.css",

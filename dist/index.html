@@ -26,7 +26,7 @@
 </head>
 <body>
   <main class="map-shell" inert data-zh-aria-label="全球气旋地图" aria-label="Global cyclone map">
-    <canvas id="map" tabindex="0" data-zh-aria-label="地图。左键拖动平移，鼠标单击或触屏长按空白处打开生成菜单，触屏双击放大，长按数值图层查看读数，点击气旋只查看数据，Shift 开始手动干预，Escape 结束干预。方向键移动，加减键缩放，Enter 在视野中心生成或查看。" aria-label="Map. Drag with the left button to pan. Click empty space or touch and hold to create. Double-tap to zoom, hold a data layer for readings, or tap a cyclone to inspect. Shift to steer; Escape to release. Arrow keys pan, plus/minus zoom, Enter inspects or creates at the centre."></canvas>
+    <canvas id="map" tabindex="0" data-zh-aria-label="地图。左键拖动平移，鼠标单击或触屏长按空白处打开生成菜单，触屏双击放大，长按数值图层查看读数，点击气旋只查看数据，Shift 开始手动干预，Escape 结束干预。方向键移动，加减键缩放，Enter 在视野中心生成或查看，V 在指针位置生成当前选中的类型。" aria-label="Map. Drag with the left button to pan. Click empty space or touch and hold to create. Double-tap to zoom, hold a data layer for readings, or tap a cyclone to inspect. Shift to steer; Escape to release. Arrow keys pan, plus/minus zoom, Enter inspects or creates at the centre; V creates the currently selected type at the pointer position."></canvas>
     <canvas id="wind-trails" aria-hidden="true" hidden></canvas>
     <button class="surface" id="open-home" aria-label="Home"><svg viewBox="0 0 24 24"><path stroke-width="2.4" d="m14.5 5-7 7 7 7"/></svg></button>
     <button class="surface" id="find" aria-label="Search storms and places" data-cn="搜索气旋和地点" aria-haspopup="dialog">
@@ -118,6 +118,12 @@
       </div>
       <div id="storm-details" hidden>
       <p id="system-summary" hidden></p>
+      <div id="motion-control" class="motion-control">
+        <div class="motion-heading"><label id="motion-label" for="motion-multiplier">Manual motion speed</label><output id="motion-readout" for="motion-multiplier"></output></div>
+        <input id="motion-multiplier" type="range" min="0.25" max="3" step="0.05" value="1" aria-labelledby="motion-label" aria-describedby="motion-note">
+        <button id="motion-natural" type="button">Natural speed</button>
+        <small id="motion-note">Scales translation only, not direction. 1.00× is the natural speed.</small>
+      </div>
       <details id="wind-group" hidden>
         <summary><span data-cn="环流与风圈">Wind radii</span><span id="circulation-value"></span></summary>
         <table id="wind-quadrants">

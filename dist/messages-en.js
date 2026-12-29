@@ -9,6 +9,7 @@ export const english = {
   "显示 / 隐藏地图信息 (H)": "Map information (H)",
   "登陆音效": "Landfall sound",
   "地图。左键拖动平移，单击空白处打开生成菜单，点击气旋只查看数据，Shift 开始手动干预，Escape 结束干预。方向键移动，加减键缩放，Enter 在视野中心生成或查看。": "Map. Drag with the left button to pan. Click empty space to create a system or click a cyclone to inspect it. Shift to steer; Escape to release. Arrow keys pan, plus/minus zoom, Enter inspects or creates at the centre.",
+  "地图。左键拖动平移，鼠标单击或触屏长按空白处打开生成菜单，触屏双击放大，长按数值图层查看读数，点击气旋只查看数据，Shift 开始手动干预，Escape 结束干预。方向键移动，加减键缩放，Enter 在视野中心生成或查看，V 在指针位置生成当前选中的类型。": "Map. Drag with the left button to pan. Click empty space or touch and hold to create. Double-tap to zoom, hold a data layer for readings, or tap a cyclone to inspect. Shift to steer; Escape to release. Arrow keys pan, plus/minus zoom, Enter inspects or creates at the centre; V creates the currently selected type at the pointer position.",
   "模拟时间控制": "Simulation clock",
   "暂停模拟": "Pause simulation",
   "继续模拟": "Resume simulation",

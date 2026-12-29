@@ -225,7 +225,9 @@ function resize() {
 
 function point(event) {
   const rect = canvas.getBoundingClientRect();
-  return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  const position = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  weather?.trackPointer(position);
+  return position;
 }
 
 function beginGesture() {

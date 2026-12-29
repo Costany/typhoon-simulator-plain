@@ -25,6 +25,10 @@ export { toKnots, pacificLongitude, classification, regionalGrade, gradeNote, cy
   TYPHOON_GRADES, HURRICANE_GRADES, typhoonGrade } from './cyclone-grades.js';
 export { applyTerrainDisruption } from './terrain-interaction.js';
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+export const MOTION_MULTIPLIER_MIN = .25;
+export const MOTION_MULTIPLIER_MAX = 3;
+export const NATURAL_MOTION_MULTIPLIER = 1;
+const normalizeMotionMultiplier = value => Number.isFinite(value) ? clamp(value, MOTION_MULTIPLIER_MIN, MOTION_MULTIPLIER_MAX) : NATURAL_MOTION_MULTIPLIER;
 export const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const DEG = Math.PI / 180;
 const terrainBearings = Array.from({length:TERRAIN_SECTORS}, (_, sector) => [-.3, 0, .3].map(offset => {
@@ -363,6 +367,7 @@ export class Simulation {
       ...options,
     };
     system.birthRadius = options.birthRadius ?? system.radius;
+    system.motionMultiplier = normalizeMotionMultiplier(options.motionMultiplier);
     if (kind === 'extratropical' || kind === 'anticyclone') {
       system.wind = options.wind ?? (kind === 'extratropical' ? 18 : 12);
       system.radius = options.radius ?? 600; system.organization = options.organization ?? .65;
@@ -785,8 +790,11 @@ export class Simulation {
         const heading = current + difference * (1 - Math.exp(-dt / .8));
         u = Math.cos(heading) * speed; v = Math.sin(heading) * speed;
       }
-      s.u = u; s.v = v; s.speed = speed;
-      const next = destination(s.lon, s.lat, Math.atan2(u,v)/DEG, speed*dt);
+      const factor = normalizeMotionMultiplier(s.motionMultiplier);
+      u *= factor; v *= factor;
+      const actualSpeed = Math.hypot(u, v);
+      s.u = u; s.v = v; s.speed = actualSpeed;
+      const next = destination(s.lon, s.lat, Math.atan2(u,v)/DEG, actualSpeed*dt);
       s.lon = pacificLongitude(next.lon);
       s.lat = next.lat;
       if (s.kind !== 'cloud' && this.hours - s.lastTrail >= .5) {
@@ -846,9 +854,9 @@ export class Simulation {
     restored.ocean.cells=record.cells;
     for (const s of restored.systems) {
       if (s.kind === 'cold-vortex') { s.kind = 'extratropical'; s.subtype = 'cold-vortex'; }
-      if (s.kind === 'extratropical') s.transition ??= 1;
+      if (s.kind === 'extratropical') { s.transition ??= 1; s.phaseHours ??= 0; }
       if (s.subtype === 'cold-vortex') s.coldCore ??= 1;
-      s.phaseHours ??= 0;
+      s.motionMultiplier = normalizeMotionMultiplier(s.motionMultiplier);
     }
     restored.identifiers.startDay=identifiers.startDay;
     restored.identifiers.formal=identifiers.formal;

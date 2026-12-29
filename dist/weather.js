@@ -4,13 +4,13 @@ import {modelCalendar} from './calendar.js';
 import {winterColor} from './snow.js';
 import {scales,renderScale} from './weather-scales.js';
 import {bindAtlas} from './atlas.js';
-import { Simulation, systemLabel, regionalGrade, gradeNote, isHighLatitudeSystem, isSteerableSystem, visibleSystem, toKnots, pacificLongitude, windRadii } from './simulation.js?v=eye-42';
+import { Simulation, clamp, MOTION_MULTIPLIER_MIN, MOTION_MULTIPLIER_MAX, NATURAL_MOTION_MULTIPLIER, systemLabel, regionalGrade, gradeNote, isHighLatitudeSystem, isSteerableSystem, visibleSystem, toKnots, pacificLongitude, windRadii } from './simulation.js?v=eye-42';
 import { CloudRenderer } from './cloud-renderer.js?v=cold-towers-52';
 import { formatCoordinate,project } from './map-math.js';
 import { eyeStructureDetails } from './eye-morphology.js?v=eye-42';
 import { EnvironmentEditor } from './environment-editor.js?v=eye-42';
 import { PopupMenu } from './popup-menu.js';
-import {optionSheet,headingActions} from './interaction.js';
+import {optionSheet,headingActions,sliders} from './interaction.js';
 import { MAP_LAYERS, INITIAL_RADIUS, initialRadius, radiusFromPosition, positionFromRadius, spawnOptions } from './weather-options.js?v=eyewall-45';
 import { pressureRange } from './pressure-field.js';
 import { circulationRadius } from './wind-rings.js?v=eye-42';
@@ -73,7 +73,7 @@ export class WeatherSandbox {
       if (this.clouds.hideInfo && !this.panel.hidden) this.showPanel(false);
       this.invalidate();
     };
-    this.lastUI = -Infinity; this.lastSave = -Infinity; this.menuLocation = null; this.inspectedId = null;
+    this.lastUI = -Infinity; this.lastSave = -Infinity; this.menuLocation = null; this.pointerPosition = null; this.inspectedId = null;
     this.panel = document.querySelector('#environment-panel');
     this.menuElement = document.querySelector('#spawn-menu');
     this.layers = MAP_LAYERS;
@@ -114,6 +114,16 @@ export class WeatherSandbox {
     this.rainRow=[rateName,rateValue];
     bindMarkup(this.layerMenuElement); bindMarkup(this.fields);bindMarkup(detail);
     this.metrics=[...document.querySelectorAll('#system-metrics b')];
+    this.motionControl=document.querySelector('#motion-multiplier');
+    this.motionControl.min=String(MOTION_MULTIPLIER_MIN);
+    this.motionControl.max=String(MOTION_MULTIPLIER_MAX);
+    this.syncMotionFill=sliders(document.querySelector('#motion-control'));
+    this.motionControl.addEventListener('input',()=>this.setMotionMultiplier(this.motionControl.valueAsNumber));
+    this.motionControl.addEventListener('change',()=>this.save());
+    document.querySelector('#motion-natural').addEventListener('click',()=>{
+      this.setMotionMultiplier(NATURAL_MOTION_MULTIPLIER);
+      this.save();
+    });
     this.quadrants=[7,10,12].map(()=>{
       const row=document.querySelector('#wind-quadrants tbody').insertRow();
       const th=document.createElement('th'); th.scope='row'; row.append(th);
@@ -220,6 +230,21 @@ export class WeatherSandbox {
     if (event.key?.toLowerCase() === 'h' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey
       && !event.target?.closest?.('input,select,textarea,[contenteditable="true"],dialog')) {
       document.querySelector('#info-toggle').click();
+      return;
+    }
+    if (event.key?.toLowerCase() === 'v' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey
+      && !event.target?.closest?.('input,select,textarea,button,[contenteditable="true"],dialog')
+      && !this.editor?.events?.picking && !this.menu?.isOpen && !this.layerMenu?.isOpen
+      && !this.editor.isOpen && !this.ranking.open && this.panel.hidden) {
+      event.preventDefault();
+      const rect = this.canvas.getBoundingClientRect();
+      const position = this.pointerPosition ?? { x: rect.width / 2, y: rect.height / 2 };
+      this.menuLocation = this.locate(position);
+      this.menuLocation.longitude = pacificLongitude(this.menuLocation.longitude);
+      if (Math.abs(this.menuLocation.latitude) > 85) {
+        this.notify(t('墨卡托模拟范围为南北纬 85° 之间')); return;
+      }
+      this.spawn(this.spawnKind);
       return;
     }
     if (event.key === 'Shift' && !event.repeat && !event.defaultPrevented
@@ -479,7 +504,15 @@ export class WeatherSandbox {
   }
   release() { this.sim.release(); this.updateUI(); this.invalidate(); }
   pan() { this.menu?.close(); this.layerMenu?.close(); this.release(); }
+  trackPointer(position) {
+    const rect = this.canvas.getBoundingClientRect();
+    this.pointerPosition = {
+      x: Math.max(0, Math.min(rect.width, position.x)),
+      y: Math.max(0, Math.min(rect.height, position.y)),
+    };
+  }
   move(position) {
+    this.trackPointer(position);
     if (this.ranking.open) return;
     if (this.menu.isOpen || this.layerMenu.isOpen || this.editor.isOpen) return;
     const selected = this.sim.systems.find(s => s.id === this.sim.selectedId);
@@ -540,6 +573,17 @@ export class WeatherSandbox {
   get southernView() {
     const view = this.clouds.view;
     return !!view && view.north + view.south < 0;
+  }
+  setMotionMultiplier(value) {
+    if (!Number.isFinite(value)) return;
+    const system = this.sim.systems.find(s => s.id === (this.sim.selectedId ?? this.inspectedId));
+    if (!system) return;
+    const next = clamp(value, MOTION_MULTIPLIER_MIN, MOTION_MULTIPLIER_MAX);
+    // Rebase the last velocity without advancing the clock or moving the storm.
+    const ratio = next / (system.motionMultiplier ?? 1);
+    system.u *= ratio; system.v *= ratio; system.speed *= ratio;
+    system.motionMultiplier = next;
+    this.updateUI(); this.invalidate();
   }
   updateUI() {
     this.workspace?.refresh();
@@ -609,6 +653,18 @@ export class WeatherSandbox {
     summary.hidden=false;
     const phase=selected.absorbedBy?say('正在被吞并','Merging'):selected.fuji>.1?say('双涡作用','Binary interaction'):'';
     put(summary,[formatCoordinate(point.lon,point.lat),actual+' m/s '+say('（1 分钟）','(1 min)'),phase].filter(Boolean).join(' · '));
+    const multiplier = selected.motionMultiplier ?? NATURAL_MOTION_MULTIPLIER;
+    const readout = `${multiplier.toFixed(2)}× · ${selected.speed.toFixed(1)} km/h`;
+    if (this.motionControl.valueAsNumber !== multiplier) {
+      this.motionControl.valueAsNumber = multiplier;
+      this.syncMotionFill();
+    }
+    this.motionControl.setAttribute('aria-valuetext', readout);
+    put(document.querySelector('#motion-label'), say('人工移速倍率', 'Manual motion speed'));
+    put(document.querySelector('#motion-natural'), say('恢复自然移速', 'Natural speed'));
+    put(document.querySelector('#motion-readout'), readout);
+    put(document.querySelector('#motion-note'), say('只调整平移速度，不改变方向；1.00× 为自然移速。', 'Scales translation only, not direction. 1.00× is the natural speed.'));
+    document.querySelector('#motion-natural').disabled = multiplier === NATURAL_MOTION_MULTIPLIER;
     put(document.querySelector('#circulation-value'),Math.round(circulationRadius(selected))+' km');
     if(document.querySelector('#storm-details').hidden){this.clouds.probe=null;return}
     document.querySelector('#release-storm').hidden = this.sim.selectedId === null;

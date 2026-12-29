@@ -331,9 +331,12 @@ export class CloudRenderer {
       ? a.windEnvelope.map((ring,i)=>ring.map((v,j)=>v+t*(b.windEnvelope[i][j]-v)))
       : b.windEnvelope??s.windEnvelope;
     const lon=a.lon+t*((b.lon-a.lon+540)%360-180);
+    // Interpolate unscaled speeds: a slider change also applies to a paused frame.
+    const fromSpeed=a.speed/(a.motionMultiplier??1),toSpeed=b.speed/(b.motionMultiplier??1);
     return {...s,windEnvelope,lon:lon>180?lon-360:lon< -180?lon+360:lon,
       lat:a.lat+t*(b.lat-a.lat),wind:a.wind+t*(b.wind-a.wind),
-      pressure:a.pressure+t*(b.pressure-a.pressure),speed:a.speed+t*(b.speed-a.speed)};
+      pressure:a.pressure+t*(b.pressure-a.pressure),
+      speed:(fromSpeed+t*(toSpeed-fromSpeed))*(s.motionMultiplier??1)};
   }
   draw(context, simulation, project, scale, width, height, drawCartography) {
     if (this.frameCount) {

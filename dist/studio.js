@@ -302,7 +302,8 @@ export async function openTrack(id,slot){
     bar.setAttribute('aria-label',say('路径时刻','Track time'));
     const canvas=$('history-map');
     canvas.setAttribute('aria-label',say('模拟路径及选中时刻的位置','Simulated track and selected position'));
-    const render=trackMap(canvas,track,sample,paths,i=>{bar.value=i;paint()});
+    const syncHistoryFill=sliders(body,signal);
+    const render=trackMap(canvas,track,sample,paths,i=>{bar.value=i;syncHistoryFill();paint()});
     const paint=()=>{
       const i=bar.valueAsNumber,f=sample[i];
       if(!f)return;
@@ -317,8 +318,7 @@ export async function openTrack(id,slot){
     };
     let best=0;
     for(let i=1;i<sample.length;i++)if(sample[i].storm.wind>sample[best].storm.wind)best=i;
-    bar.value=best;bar.oninput=paint;paint();
-    sliders(body,signal);
+    bar.value=best;bar.oninput=paint;syncHistoryFill();paint();
     if(frames.length)$('history-tools').append(...pluginActions(mod=>
       openPlate(mod,id,{storm:s,frames,index:bar.valueAsNumber,slot})));
     msg(!track.length?say('这份旧存档没有保留路径。','Track not recorded in this save.'):

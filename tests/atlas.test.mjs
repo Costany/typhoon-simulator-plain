@@ -72,3 +72,38 @@ test('Escape releases steering with an open inspector, settings, menu or ranking
     assert.deepEqual(closed,[overlay]);
   }
 });
+
+test('V spawns the selected type at the pointer without releasing existing steering',()=>{
+  const sim=new Simulation(7);
+  const storm=sim.add('disturbance',135,16,{wind:38});
+  sim.select(storm.id);
+  sim.steer(1,2);
+  const heading=sim.heading, pointer={x:83,y:47}, locations=[], spawned=[];
+  const page=Object.assign(Object.create(WeatherSandbox.prototype),{
+    sim,
+    studio:{blocked:()=>false},
+    panel:{hidden:true},
+    menu:{isOpen:false},
+    layerMenu:{isOpen:false},
+    editor:{isOpen:false,events:{picking:false}},
+    ranking:{open:false},
+    canvas:{getBoundingClientRect:()=>({width:320,height:180})},
+    spawnKind:'cloud',
+    locate(position){locations.push(position);return {longitude:121,latitude:18};},
+    spawn(kind){spawned.push(this.sim.add(kind,this.menuLocation.longitude,this.menuLocation.latitude));},
+  });
+  page.trackPointer(pointer);
+  let prevented=false;
+  page.handleKeyDown({key:'v',repeat:false,ctrlKey:false,metaKey:false,altKey:false,target:null,preventDefault(){prevented=true;}});
+  assert.equal(prevented,true);
+  assert.deepEqual(locations,[pointer]);
+  assert.equal(spawned[0].kind,'cloud');
+  assert.equal(spawned[0].lon,121);
+  assert.equal(spawned[0].lat,18);
+  assert.equal(sim.selectedId,storm.id);
+  assert.equal(sim.heading,heading);
+
+  page.editor.events.picking=true;
+  page.handleKeyDown({key:'v',repeat:false,ctrlKey:false,metaKey:false,altKey:false,target:null,preventDefault(){}});
+  assert.equal(spawned.length,1);
+});

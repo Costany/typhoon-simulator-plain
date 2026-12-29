@@ -104,6 +104,13 @@
 #spawn-radius-value {min-width:9ch}
 #system-title {text-wrap:wrap}
 #system-summary {min-height:1.55em}
+#motion-control {display:grid;gap:7px;margin:4px 0 12px;padding:10px 11px;border:1px solid var(--line);border-radius:16px;background:var(--subtle)}
+#motion-control .motion-heading {display:flex;align-items:center;justify-content:space-between;gap:10px}
+#motion-control label {font-weight:620;color:var(--label)}
+#motion-readout {color:var(--accent);font-variant-numeric:tabular-nums;white-space:nowrap}
+#motion-multiplier {width:100%;accent-color:var(--accent)}
+#motion-natural {justify-self:start;min-height:36px;padding:0 12px;border-radius:12px;color:var(--accent);background:var(--tile)}
+#motion-note {color:var(--muted);font-size:12px}
 #system-metrics button {white-space:nowrap}
 #system-metrics button b {text-align:center}
 @media(max-width:940px){
