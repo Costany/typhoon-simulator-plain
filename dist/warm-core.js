@@ -38,6 +38,7 @@ function columnModel(frame,geo){
   const heating=unit(s.sustainedHeating??s.fieldHeating??s.convection??org);
   const recorded=Number.isFinite(s.warmCore);
   const core=unit(recorded?s.warmCore:org*heating*(1-transition));
+  const coldFrac=s.subtype==='cold-vortex'?unit(s.coldCore??(s.kind==='extratropical'?1:0)):unit(s.coldCore??0);
   const center=sample(0,0);
   const shear=unit((s.ambientShear??Math.hypot(center.u,center.v)/3.6)/24);
   const direction=s.shearAngle??Math.atan2(center.v,center.u);
@@ -48,8 +49,11 @@ function columnModel(frame,geo){
   const deficit=Math.max(0,Math.log(background/Math.max(400,s.pressure)));
   const tMean=244+.52*center.air;
   const hydro=tMean*deficit/Math.log(background/100);
-  const top=hydro*(.26*org*heating+.74*Math.sqrt(core))*(1-.86*transition);
+  const top=hydro*(.26*org*heating+.74*Math.sqrt(core))*(1-.86*transition)*(1-.85*coldFrac*(1-core));
   const width=Math.max(18,.92*rm+Math.sqrt(Math.max(5,frame.radius||s.radius||250))*.68);
+  const coldTop=coldFrac*(3.2+.55*hydro)*(1-.55*core);
+  const coldWidth=Math.max(width*1.35,95);
+  const coldPeak=[.36,.88,1.04,.34];
   const eyeKm=2*rm*(.38+.27*org)*Math.sqrt(eye);
   const peak=[.54+.15*(1-org),.82+.14*(1-core),.72+.42*core,.24+.38*core];
   const nominal=[-3,-21,-44,-56];
@@ -69,14 +73,18 @@ function columnModel(frame,geo){
       const dx=(x-shift*Math.cos(direction))/(width*layerBlur[k]);
       const dy=(y+shift*Math.sin(direction))/(width*layerBlur[k]);
       const r2=dx*dx+dy*dy;
-      const hot=top*peak[k]*(.58*Math.exp(-r2*.60)+.42*Math.exp(-r2*.081));
+      let hot=top*peak[k]*(.58*Math.exp(-r2*.60)+.42*Math.exp(-r2*.081));
+      if(coldTop>0){
+        const cr2=(x*x+y*y)/(coldWidth*coldWidth*layerBlur[k]*layerBlur[k]);
+        hot-=coldTop*coldPeak[k]*(.64*Math.exp(-cr2*.52)+.36*Math.exp(-cr2*.09));
+      }
       const lat=s.lat-y/111.195;
       const base=nominal[k]+(.19-.053*k)*(col.air-25)+(.11-.028*k)*(col.sea-26)
         +(.15+.24*k)*Math.sin(phase+lat*.11)+.013*(Math.abs(lat)-20);
       out[k]=base+hot-scatter*cloudScatter[k]+.18*(col.rh-.72);
     }
   }
-  return {rm,eyeKm,core,recorded,shear,radiance};
+  return {rm,eyeKm,core,coldFrac,recorded,shear,radiance};
 }
 
 // Integrate nine samples, separable quadrature over an elliptical beam.
@@ -89,7 +97,7 @@ export function warmAnalysis(frame,product='atms'){
   const images=levels.map(()=>new Float32Array(nx*ny));
   const env=new Float64Array(4),point=new Float64Array(5),beam=new Float64Array(5);
   let samples=0,scatter=0,weight=0;
-  const max=levels.map(()=>-Infinity),absolute=levels.map(()=>-Infinity);
+  const max=levels.map(()=>-Infinity),min=levels.map(()=>Infinity),absolute=levels.map(()=>-Infinity);
   const half=Math.min(818,Math.max(540,g.km*7.85));
   const near=Math.max(190,m.rm*2);
   for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
@@ -106,7 +114,7 @@ export function warmAnalysis(frame,product='atms'){
     for(let k=0;k<4;k++){
       images[k][j*nx+i]=beam[k];
       if(background)env[k]+=beam[k];
-      if(r<=near)max[k]=Math.max(max[k],beam[k]);
+      if(r<=near){max[k]=Math.max(max[k],beam[k]);min[k]=Math.min(min[k],beam[k]);}
       if(Math.abs(x)<=half&&Math.abs(y)<=half)absolute[k]=Math.max(absolute[k],beam[k]);
     }
     if(r<near){
@@ -114,7 +122,7 @@ export function warmAnalysis(frame,product='atms'){
       scatter+=beam[4]*w;weight+=w;
     }
   }
-  for(let i=0;i<4;i++){env[i]/=samples;max[i]-=env[i]}
+  for(let i=0;i<4;i++){env[i]/=samples;max[i]-=env[i];min[i]-=env[i]}
   // Bilinear sampling is performed in scan coordinates. Return NaN for
   // space outside this overpass, never extend the last scan line.
   function tb(k,x,y,guard=false){
@@ -131,11 +139,14 @@ export function warmAnalysis(frame,product='atms'){
     const a=Math.log(levels[lo]/p)/Math.log(levels[lo]/levels[lo+1]);
     return mix(anomaly(lo,x),anomaly(lo+1,x),a);
   }
-  const signal=Math.max(...max),peak=levels[max.indexOf(signal)];
+  const warmSignal=Math.max(...max),coldSignal=Math.min(...min);
+  const coldDominant=m.coldFrac>0&&coldSignal<-.25&&-coldSignal>warmSignal;
+  const core=levels.map((_,k)=>coldDominant?min[k]:max[k]);
+  const signal=coldDominant?coldSignal:warmSignal,peak=levels[core.indexOf(signal)];
   const miss=Math.hypot(g.offsetX,g.offsetY);
   const resolvable=unit((m.eyeKm||m.rm*.7)/g.pitch);
   const opacity=scatter/Math.max(.001,weight);
-  const range=unit((signal+.1)/3.6);
+  const range=unit((Math.abs(signal)+.1)/3.6);
   const valid=!!frame.mesh&&m.recorded;
   const hasInner=frame.inner||frame.ir?.profiles?.some(p=>p.id===frame.storm.id&&p.inner)
     ||frame.ir?.aux?.meshes?.some(p=>p.id===frame.storm.id&&p.inner);
@@ -143,7 +154,7 @@ export function warmAnalysis(frame,product='atms'){
   const score=9+22*resolvable+20*range+13*(1-opacity)+10*(1-m.shear)
     +12*(1-unit(miss/g.pitch/.8))+9*(1-Math.abs(g.scan))+5*(hasInner?1:0);
   const quality=Math.round(Math.min(valid?99:frame.mesh?64:46,score));
-  return {sensor,g,images,nx,ny,env,absolute,max,peak,signal,half,tb,section,quality,
+  return {sensor,g,images,nx,ny,env,absolute,max,min,core,coldDominant,coldFrac:m.coldFrac,peak,signal,half,tb,section,quality,
     label:quality>=75?'GOOD':quality>=50?'FAIR':'POOR',limited:!valid,
     underresolved:m.eyeKm>0&&m.eyeKm<g.pitch,miss,opacity,eyeKm:m.eyeKm};
 }

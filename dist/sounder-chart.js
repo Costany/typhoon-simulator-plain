@@ -137,7 +137,7 @@ function section(c,f,a){
   text(c,627,563,'Vertical red line: simulated cyclone center',14);
   text(c,627,586,'Latitude of cross section: '+lat(s.lat),14);
   const field=(u,v)=>a.section((u-.5)*2*a.half,100*Math.pow(10,v));
-  const top=Math.max(8,Math.ceil(a.signal));
+  const top=Math.max(8,Math.ceil(Math.max(a.signal,a.coldDominant?-a.signal/.67:0)));
   contour(c,{x,y,w,h},field,Math.ceil(2*a.half/a.g.pitch),28,.5,-.67*top,top,true);
   c.strokeStyle='#bd0000';c.lineWidth=1;
   line(c,x+w/2,y,0,h);
@@ -154,9 +154,10 @@ function section(c,f,a){
     if(!(i%8))text(c,xx,y+h+13,lon(s.lon+(t-.5)*2*a.half/a.g.km),12,'center');
   }
   text(c,x+w/2,y+h+35,'Longitude',13,'center');
-  text(c,x,y+h+40,'Max anomalies (K)',12,'left','#b13b10',true);
+  text(c,x,y+h+40,a.coldDominant?'Core anomalies (K)':'Max anomalies (K)',12,'left',a.coldDominant?'#1d4f91':'#b13b10',true);
+  const shown=a.coldDominant?a.core:a.max;
   for(let k=0;k<4;k++)text(c,x,y+h+57+14*k,
-    'CH '+(a.sensor.first+k)+'    '+a.max[k].toFixed(2)+'     '+levels[k]+' hPa',12,'left','#ac380c');
+    'CH '+(a.sensor.first+k)+'    '+shown[k].toFixed(2)+'     '+levels[k]+' hPa',12,'left',a.coldDominant?'#1d4f91':'#ac380c');
   text(c,x+w,y+h+40,'Contour Interval = 0.5 K',13,'right');
   text(c,x+w,y+h+62,'Circling   /   SIMULATED SOUNDING',13,'right','#27333c',true);
   text(c,x+w,y+h+91,'Quality   '+a.quality+'/100   ·   '+a.label,14,'right');

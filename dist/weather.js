@@ -4,14 +4,14 @@ import {modelCalendar} from './calendar.js';
 import {winterColor} from './snow.js';
 import {scales,renderScale} from './weather-scales.js';
 import {bindAtlas} from './atlas.js';
-import { Simulation, systemLabel, regionalGrade, gradeNote, isHighLatitudeSystem, visibleSystem, toKnots, pacificLongitude, windRadii } from './simulation.js?v=eye-42';
+import { Simulation, systemLabel, regionalGrade, gradeNote, isHighLatitudeSystem, isSteerableSystem, visibleSystem, toKnots, pacificLongitude, windRadii } from './simulation.js?v=eye-42';
 import { CloudRenderer } from './cloud-renderer.js?v=cold-towers-52';
 import { formatCoordinate,project } from './map-math.js';
 import { eyeStructureDetails } from './eye-morphology.js?v=eye-42';
 import { EnvironmentEditor } from './environment-editor.js?v=eye-42';
 import { PopupMenu } from './popup-menu.js';
 import {optionSheet,headingActions} from './interaction.js';
-import { MAP_LAYERS, INITIAL_RADIUS, radiusFromPosition, positionFromRadius, spawnOptions } from './weather-options.js?v=eyewall-45';
+import { MAP_LAYERS, INITIAL_RADIUS, initialRadius, radiusFromPosition, positionFromRadius, spawnOptions } from './weather-options.js?v=eyewall-45';
 import { pressureRange } from './pressure-field.js';
 import { circulationRadius } from './wind-rings.js?v=eye-42';
 import { trackLabel } from './storm-identifiers.js';
@@ -43,6 +43,7 @@ function put(el,value){
   const next=String(value);
   if(el.textContent!==next)el.textContent=next;
 }
+const SPAWN_RADIUS_KEY='typhoon-plain:spawn-radius-v2';
 export class WeatherSandbox {
   constructor({ canvas, studio, workspace, screenPoint, locate, follow, invalidate, isLand, elevation, makeLandMask, labels, fly }) {
     this.studio=studio;
@@ -75,7 +76,11 @@ export class WeatherSandbox {
     this.lastUI = -Infinity; this.lastSave = -Infinity; this.menuLocation = null; this.inspectedId = null;
     this.panel = document.querySelector('#environment-panel');
     this.menuElement = document.querySelector('#spawn-menu');
-    this.layers = MAP_LAYERS; this.spawnRadius = INITIAL_RADIUS.default; this.randomRadius = false;
+    this.layers = MAP_LAYERS;
+    let savedRadius;
+    try { savedRadius = localStorage.getItem(SPAWN_RADIUS_KEY); } catch {}
+    this.spawnRadius = initialRadius(savedRadius === null || savedRadius === undefined ? undefined : Number(savedRadius));
+    this.randomRadius = false;
     const randomRadius = document.querySelector('#random-radius');
     randomRadius.addEventListener('click', () => {
       this.randomRadius = !this.randomRadius;
@@ -119,7 +124,7 @@ export class WeatherSandbox {
     this.spawnSheet=optionSheet(this.menuElement,'[data-spawn]',item=>{
       submit.textContent=item.textContent;
       this.spawnKind=item.dataset.spawn;
-      const manual=['low','disturbance','subtropical'].includes(this.spawnKind);
+      const manual=['low','disturbance','subtropical','extratropical','cold-vortex'].includes(this.spawnKind);
       this.menuElement.querySelector('.spawn-size').inert=!manual;
     });
     this.menu = new PopupMenu(this.menuElement, '#spawn-go', () => this.spawn(this.spawnKind), null, 'button');
@@ -128,6 +133,7 @@ export class WeatherSandbox {
     radius.value = positionFromRadius(this.spawnRadius);
     const updateRadius = () => {
       this.spawnRadius = radiusFromPosition(radius.valueAsNumber);
+      try { localStorage.setItem(SPAWN_RADIUS_KEY, String(this.spawnRadius)); } catch {}
       radius.setAttribute('aria-valuetext', this.spawnRadius + ' km');
       document.querySelector('#spawn-radius-value').textContent = this.spawnRadius + ' km';
     };
@@ -244,7 +250,7 @@ export class WeatherSandbox {
   beginIntervention() {
     if (this.inspectedId === null || this.editor.isOpen || this.ranking.open) return false;
     const system = this.sim.systems.find(s => s.id === this.inspectedId && visibleSystem(s));
-    if (!system || isHighLatitudeSystem(system)) return false;
+    if (!system || !isSteerableSystem(system)) return false;
     this.menu?.close(); this.layerMenu?.close(); this.editor.show(false);
     this.ranking?.close(); this.showPanel(false);
     this.sim.select(system.id);
@@ -477,7 +483,7 @@ export class WeatherSandbox {
     if (this.ranking.open) return;
     if (this.menu.isOpen || this.layerMenu.isOpen || this.editor.isOpen) return;
     const selected = this.sim.systems.find(s => s.id === this.sim.selectedId);
-    if (!selected || isHighLatitudeSystem(selected)) return;
+    if (!selected || !isSteerableSystem(selected)) return;
     const center = this.screenPoint(selected.lon, selected.lat);
     const dx = position.x - center.x, dy = center.y - position.y;
     if (Math.hypot(dx, dy) > 26) this.sim.steer(dx, dy);
@@ -516,7 +522,8 @@ export class WeatherSandbox {
       this.notify(t('热带扰动需要海面；陆地上可以生成云团')); return;
     }
     const options = spawnOptions(kind, this.spawnRadius, this.randomRadius ? this.sim.rng : null);
-    const created = this.sim.add(kind === 'low' ? 'disturbance' : kind, longitude, latitude, options);
+    const simKind = kind === 'low' ? 'disturbance' : kind === 'cold-vortex' ? 'extratropical' : kind;
+    const created = this.sim.add(simKind, longitude, latitude, options);
     if (created) { this.canvas.dataset.lastSpawnRadius = String(created.radius); this.canvas.dataset.lastSpawnKind = kind; }
     if (!created) this.notify(t('当前已达 160 个环流候选的计算上限'));
     else this.notify(kind === 'cloud' ? t('云团已生成，将随环境演变')
@@ -569,7 +576,7 @@ export class WeatherSandbox {
     const status = document.querySelector('#selected-status');
     status.hidden = !selected || this.sim.selectedId === null;
     document.querySelector('#steering').hidden = status.hidden;
-    document.querySelector('#steer').hidden = !selected || isHighLatitudeSystem(selected) || !status.hidden;
+    document.querySelector('#steer').hidden = !selected || !isSteerableSystem(selected) || !status.hidden;
     if (selected) {
       let wind = status.querySelector('.selected-wind');
       if (!wind) { wind = document.createElement('span'); wind.className = 'selected-wind'; status.replaceChildren(wind, document.createTextNode('')); }
@@ -582,7 +589,7 @@ export class WeatherSandbox {
     // The docked wind/speed display above stays live. Closed inspectors need
     // neither quadrant diagnostics nor worker round-trips for pointer sampling.
     if (this.panel.hidden || !selected) { this.clouds.probe = null; return; }
-    this.studio?.stormActions(!isHighLatitudeSystem(selected) ? selected : null);
+    this.studio?.stormActions(isSteerableSystem(selected) ? selected : null);
     const point = selected;
     put(document.querySelector('#system-title'),`${isHighLatitudeSystem(selected) && !selected.trackCode ? '' : t(trackLabel(selected)) + ' · '}${stormText(systemLabel(selected))}`);
     const summary=document.querySelector('#system-summary');

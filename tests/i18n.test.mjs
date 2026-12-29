@@ -18,5 +18,7 @@ test('all layers, environmental controls, regional grades and events translate',
   }
   for(const str of strings)assert.doesNotMatch(t(str),/\p{Script=Han}/u,str);
   assert.equal(stormText('Haixing · 超级台风'),'Haixing · Super typhoon');
+  assert.equal(stormText('高空冷涡'),'Upper-level cold vortex');
+  assert.equal(t('生成高空冷涡'),'Create upper-level cold vortex');
   assert.equal(eventText('01W 转为温带气旋'),'01W transitioned to Extratropical cyclone');
 });

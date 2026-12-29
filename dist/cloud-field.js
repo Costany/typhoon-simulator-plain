@@ -532,10 +532,15 @@ export class MoistAtmosphere {
         // cores. A dry, moderate storm must not be forced into a uniform torus.
         const coreWidth = rmw * (.85 - .35 * coherence);
         const ascentCenter = localCore * (.55 + .45 * wallClosure);
+        const coldVortexLift = s.subtype === 'cold-vortex'
+          ? .22 * clamp(s.coldCore ?? 0, 0, 1) * smooth(.12, .5, s.baroclinicity || 0)
+            * smooth(.48, .88, moistureSector) * Math.exp(-r * r / (reach * reach * 1.5))
+          : 0;
         const coreLift = s.organization * terrainFactor * terrainFactor * ((.22 + .2 * coherence) * inner * Math.exp(-(((r - ascentCenter) / coreWidth) ** 2))
           + .44 * outer * secondary
           + .82 * feeder
-          + .12 * (1 - eyeInterior) * Math.exp(-r / Math.max(80, s.radius * .8)));
+          + .12 * (1 - eyeInterior) * Math.exp(-r / Math.max(80, s.radius * .8))
+          + coldVortexLift);
         const activation=e.activitySector[i]+(1-e.activitySector[i])
           *(.52*this.coreSupport[i]+.34*feeder);
         let moistLift=frontal*(1+shearContrast*directional)*activation*coreLift

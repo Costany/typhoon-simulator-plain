@@ -48,7 +48,7 @@ function snapshot(f,s,nest,hour,observer,queue,profiles,channels){
   if(ir?.light&&channels)ir.aux=cropChannels(f,channels,ir,center);
   // Keep the thermodynamic state at the time of observation. Never borrow
   // the current storm's core or classification for an older overpass.
-  for(const key of ['warmCore','sustainedHeating','fieldHeating','convection','transition','subtropicality','wasLand','fieldHumidity','ambientPressure','ambientShear','shearAngle'])
+  for(const key of ['subtype','coldCore','warmCore','sustainedHeating','fieldHeating','convection','transition','subtropicality','wasLand','fieldHumidity','ambientPressure','ambientShear','shearAngle'])
     if(s[key]!=null)storm[key]=s[key];
   return {storm,hour,radius,span,sky,mesh,ir,iceChannel:true,seed:f.seed,seasonDay:f.seasonDay};
 }

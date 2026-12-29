@@ -20,7 +20,7 @@ import { circulationState, polarBoundary } from './circulation.js';
 import { drawWrappedContour } from './wind-contour.js';
 import { CloudPresentation } from './cloud-presentation.js?v=global-39';
 import { CLOUD_STEP_HOURS, cloudSolutionKey, cloudDispatchInterval, cloudStepCost } from './cloud-clock.js';
-import { stormRingGeometry } from './wind-rings.js?v=eye-42';
+import { highLatitudeRingColor, stormRingGeometry } from './wind-rings.js?v=eye-42';
 import { isInfrared } from './satellite-scales.js?v=eyewall-45';
 import { trackLabel } from './storm-identifiers.js';
 import { CpuWorldObserver } from './world-cloud-reference.js?v=cold-towers-52';
@@ -386,7 +386,7 @@ export class CloudRenderer {
         for (let angle = 0; angle <= 360; angle += 6) {
           contour.push(destination(s.lon, s.lat, angle, s.radius));
         }
-        context.strokeStyle = '#207847'; context.lineWidth = 1.5;
+        context.strokeStyle = highLatitudeRingColor(s); context.lineWidth = 1.5;
         drawWrappedContour(context, s, contour, project, scale, width, false); continue;
       }
       context.beginPath();
@@ -401,7 +401,15 @@ export class CloudRenderer {
       if (this.showWindRings && s.kind !== 'anticyclone') this.drawRings(context, s, project, scale, width);
     }
     for (const s of visible) {
-      if (isHighLatitudeSystem(s)) continue;
+      if (isHighLatitudeSystem(s)) {
+        if (s.id === simulation.selectedId && simulation.heading !== null) {
+          const p = project(s.lon, s.lat);
+          context.beginPath(); context.moveTo(p.x + Math.cos(simulation.heading) * 28, p.y - Math.sin(simulation.heading) * 28);
+          context.lineTo(p.x + Math.cos(simulation.heading) * 54, p.y - Math.sin(simulation.heading) * 54);
+          context.strokeStyle = '#fff1a9'; context.lineWidth = 2; context.stroke();
+        }
+        continue;
+      }
       const p = project(s.lon, s.lat), selected = s.id === simulation.selectedId;
       if (p.x < -100 || p.x > width + 100 || p.y < -30 || p.y > height + 30) continue;
       // Keep the eye unobstructed; hit testing still uses the circulation centre.

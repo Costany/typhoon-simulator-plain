@@ -33,7 +33,9 @@ const terrainBearings = Array.from({length:TERRAIN_SECTORS}, (_, sector) => [-.3
 }));
 export const visibleSystem = s => s.kind !== 'cloud' && s.wind >= 7;
 export const isHighLatitudeSystem = s => s.kind === 'extratropical' || s.kind === 'anticyclone';
-export const systemName = s => s.kind === 'anticyclone' ? '反气旋' : s.kind === 'extratropical' ? '温带气旋'
+export const isSteerableSystem = s => s.kind === 'disturbance' || s.kind === 'subtropical' || s.kind === 'extratropical';
+export const systemName = s => s.kind === 'anticyclone' ? '反气旋'
+  : s.kind === 'extratropical' ? (s.subtype === 'cold-vortex' ? '高空冷涡' : '温带气旋')
   : s.manualReview && s.kind !== 'cloud' ? currentBulletin(s)?.grade ?? '待定级'
   : s.kind === 'subtropical' ? regionalGrade(s).name
   : s.forcedLow && toKnots(s.wind) < 28 && !isMediterranean(s.lon, s.lat) ? '低压'
@@ -185,7 +187,12 @@ export const distance = (a, b) => { const d = displacement(a, b); return Math.hy
 export const systemColor = s => isHighLatitudeSystem(s) ? '#207847' : s.manualReview ? currentBulletin(s)?.color || '#c6d6e8' : regionalGrade(s)?.color || '#eaf9ff';
 
 export function evolveExtratropicalTransition(s, e, dt) {
-  if (s.kind === 'extratropical') { s.transition = 1 - (1 - (s.transition ?? 1)) * Math.exp(-dt / 18); return false; }
+  if (s.kind === 'extratropical') {
+    const target = s.phaseTarget === 'subtropical' ? .35 : s.phaseTarget === 'disturbance' ? 0 : 1;
+    const old = s.transition ?? 1;
+    s.transition = old + (target - old) * (1 - Math.exp(-dt / (target < old ? 8 : 24)));
+    return false;
+  }
   if (s.kind !== 'disturbance') return false;
   const favorable = Math.abs(s.lat) > 25 && e.sst < 26 && e.shear > 12 && s.baroclinicity > .12;
   s.transitionHours = favorable ? (s.transitionHours || 0) + dt : Math.max(0, (s.transitionHours || 0) - dt);
@@ -360,6 +367,10 @@ export class Simulation {
       system.wind = options.wind ?? (kind === 'extratropical' ? 18 : 12);
       system.radius = options.radius ?? 600; system.organization = options.organization ?? .65;
       system.injected = false;
+      if (kind === 'extratropical') {
+        system.convection = options.convection ?? .22;
+        if (system.subtype === 'cold-vortex') system.coldCore = options.coldCore ?? 1;
+      }
     }
     if (kind === 'subtropical') {
       system.wind = options.wind ?? 18; system.organization = options.organization ?? .5;
@@ -416,7 +427,7 @@ export class Simulation {
     this.add('extratropical', 300 + this.rng() * 40, -43 - this.rng() * 12);
   }
   select(id) {
-    this.selectedId = this.systems.some(s => s.id === id && visibleSystem(s)) ? id : null;
+    this.selectedId = this.systems.some(s => s.id === id && visibleSystem(s) && isSteerableSystem(s)) ? id : null;
     this.heading = null;
   }
   // No speed argument: cursor distance can never accelerate a storm.
@@ -648,7 +659,7 @@ export class Simulation {
       evolveCoreStructure(s, dt);
       const eyeTarget = eyePotential(s, e.shear, humidity, transition);
       s.eye += (eyeTarget - s.eye) * (1 - Math.exp(-dt / (eyeTarget > s.eye ? 13 : 4)));
-      if (s.kind === 'extratropical' || s.kind === 'anticyclone') {
+      if (s.kind === 'anticyclone' || (s.kind === 'extratropical' && s.phaseTarget !== 'subtropical' && s.phaseTarget !== 'disturbance')) {
         s.eye *= Math.exp(-dt / 2); s.warmCore *= Math.exp(-dt / 8);
         s.organization += (.65 - s.organization) * (1 - Math.exp(-dt / 8));
       }
@@ -665,7 +676,8 @@ export class Simulation {
       const sizeEnvironment = .8 + .3 * smooth(40, 90, humidity) + .2 * clamp(e.trough || 0, 0, 1);
       const maturation = 1 + .12 * (1 - Math.exp(-s.age / 96));
       const tropicalRadius = clamp(s.birthRadius * sizeEnvironment * maturation, s.customRadius ? 70 : 100, s.customRadius ? 3200 : 700);
-      const targetRadius = s.kind === 'anticyclone' ? 650 : tropicalRadius + (650 - tropicalRadius) * transition;
+      const extratropicalRadius = s.customRadius ? clamp(s.birthRadius, 70, 3200) : 650;
+      const targetRadius = s.kind === 'anticyclone' ? 650 : tropicalRadius + (extratropicalRadius - tropicalRadius) * transition;
       s.radius += (targetRadius - s.radius) * (1 - Math.exp(-dt / 35));
       s.rotation += dt * (.025 + s.wind * .004) * (s.lat >= 0 ? 1 : -1);
       s.age += dt; s.fuji = 0;
@@ -801,7 +813,7 @@ export class Simulation {
       if (s.absorbedBy && !this.systems.some(parent => parent.id === s.absorbedBy
           && distance(parent,s) < .45*(s.radius+parent.radius))) delete s.absorbedBy;
     }
-    if (this.selectedId !== null && !this.systems.some(s => s.id === this.selectedId && visibleSystem(s) && !isHighLatitudeSystem(s))) this.release();
+    if (this.selectedId !== null && !this.systems.some(s => s.id === this.selectedId && visibleSystem(s) && isSteerableSystem(s))) this.release();
     if (this.events.length > 12) this.events.shift();
     this.genesisHistory = this.genesisHistory.filter(s => this.hours - s.hour < 36);
     const ids = new Set(this.systems.map(s => s.id));
@@ -832,6 +844,12 @@ export class Simulation {
     restored.names.random=random(record.nameRng);
     restored.names.decks=record.decks;
     restored.ocean.cells=record.cells;
+    for (const s of restored.systems) {
+      if (s.kind === 'cold-vortex') { s.kind = 'extratropical'; s.subtype = 'cold-vortex'; }
+      if (s.kind === 'extratropical') s.transition ??= 1;
+      if (s.subtype === 'cold-vortex') s.coldCore ??= 1;
+      s.phaseHours ??= 0;
+    }
     restored.identifiers.startDay=identifiers.startDay;
     restored.identifiers.formal=identifiers.formal;
     restored.identifiers.invest=identifiers.invest;

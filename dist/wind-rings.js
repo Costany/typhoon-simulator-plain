@@ -1,6 +1,8 @@
 import { destination, windRadii } from './simulation.js?v=eye-42';
 import { terrainCirculationRadius } from './terrain-interaction.js';
 
+export const highLatitudeRingColor = storm => storm.subtype === 'cold-vortex' ? '#50d8ff' : '#207847';
+
 // The model's outer circulation scale is NOT a fixed wind-speed threshold.
 // Keep its outline outside the diagnosed 7-force envelope, including large
 // storms whose wind envelope extends beyond their nominal circulation scale.

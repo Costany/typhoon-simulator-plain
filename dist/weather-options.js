@@ -28,9 +28,12 @@ export function endpointTrackFill({position,centerFraction}) {
     + (1-centerFraction) * smooth((position-.88)/.12);
 }
 export function spawnOptions(kind, radius, randomSize = null) {
-  if (kind !== 'low' && kind !== 'disturbance' && kind !== 'subtropical') return {};
+  if (!['low', 'disturbance', 'subtropical', 'extratropical', 'cold-vortex'].includes(kind)) return {};
   // Sample once, on creation. Equal odds per size ratio keep giant systems uncommon.
   const {min, max} = RANDOM_RADIUS;
   const size = initialRadius(randomSize ? min * (max / min) ** randomSize() : radius);
-  return {radius:size, birthRadius:size, customRadius:true, ...(kind === 'low' ? {forcedLow:true,wind:7.5,organization:.15} : {})};
+  const base = {radius:size, birthRadius:size, customRadius:true};
+  if (kind === 'low') return {...base, forcedLow:true, wind:7.5, organization:.15};
+  if (kind === 'cold-vortex') return {...base, subtype:'cold-vortex', coldCore:1, wind:18, organization:.65, convection:.22};
+  return base;
 }

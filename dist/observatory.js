@@ -11,8 +11,9 @@ function scanView({mod,signal,controls,stage,canvas}){
   picker.setAttribute('role','group');picker.ariaLabel=say('探测仪','Sounder');
   const rows=el('dl','sounder-values');
   const labels=['Quality',say('最暖异常','Peak anomaly'),say('峰值层','Peak level'),say('足迹宽度','Footprint'),say('中心偏距','Center miss')];
+  const terms=[];
   const cells=labels.map(v=>{
-    const d=el('dd');rows.append(el('dt','',v),d);return d;
+    const dt=el('dt','',v),d=el('dd');terms.push(dt);rows.append(dt,d);return d;
   });
   const explain=el('small','qc-note'),view=el('button','inspect-scan');
   view.type='button';stage.append(view);
@@ -25,13 +26,16 @@ function scanView({mod,signal,controls,stage,canvas}){
     cancelAnimationFrame(token);token=0;
     chart=warmAnalysis(f,sensor);
     drawSounder(canvas,f,chart);
+    terms[1].textContent=say(chart.coldDominant?'最冷异常':'最暖异常','Peak anomaly');
     const values=[chart.quality+'/100 · '+chart.label,(chart.signal>=0?'+':'')+chart.signal.toFixed(2)+' K',
       chart.peak+' hPa',chart.g.pitch.toFixed(1)+' km',chart.miss.toFixed(1)+' km'];
     cells.forEach((d,i)=>d.textContent=values[i]);
     const notes=[];
     if(chart.limited)notes.push(say('缺少完整内核记录，可信度受限。','Missing inner-core records limit confidence.'));
     if(chart.underresolved)notes.push(say('眼径小于扫描足迹。','Eye smaller than the beam.'));
-    if(chart.signal<.5)notes.push(say('暖心信号不明显。','No distinct warm core.'));
+    if(chart.coldDominant)notes.push(say('高空冷心显著，暖心尚未建立。','Distinct upper cold core; warm core not yet established.'));
+    else if(chart.coldFrac>.05&&chart.signal<.5)notes.push(say('高空冷心正在填塞并向暖心过渡。','Upper cold core is filling toward a warm core.'));
+    else if(chart.signal<.5)notes.push(say('暖心信号不明显。','No distinct warm core.'));
     if(chart.opacity>.62)notes.push(say('深对流散射较强。','Deep convection affects this scan.'));
     explain.textContent=notes.join(' ')||say('质量反映扫描覆盖及信号强弱，并非气旋等级。','Quality reflects beam coverage and signal, not intensity.');
     canvas.dataset.product=sensor;
